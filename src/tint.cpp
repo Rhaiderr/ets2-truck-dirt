@@ -398,6 +398,9 @@ std::unordered_map<ID3D11DepthStencilState*, ID3D11DepthStencilState*> g_variant
 std::unordered_map<ID3D11DepthStencilState*, ID3D11DepthStencilState*> g_read_fix;
 long long g_read_states = 0;     // the game's states found reading our bits
 long long g_read_fixed = 0;      // times one was set with its copy instead (out of the pass)
+// Issue #7: the game's states that write our bits, and the copies bound out of the pass over a G-buffer depth.
+std::unordered_map<ID3D11DepthStencilState*, ID3D11DepthStencilState*> g_write_fix;
+long long g_write_states = 0, g_write_fixed = 0;
 constexpr size_t kMaxVariants = 256;  // the game makes its states at load: a few dozen
 // N25: a copy of rt3 made before the pass draws into it (a target cannot be read while it is drawn into),
 // remade when rt3's size or format changes.
@@ -931,6 +934,60 @@ ID3D11DepthStencilState* ReadFix(ID3D11DepthStencilState* s) {
     s->AddRef();
     g_read_fix[s] = v;
     return v;
+}
+
+// Issue #7: a copy of the game's state `s` that cannot write our bits (out of the pass, over a G-buffer depth: two
+// ETS2 1.62.3.3 setups write 0x40 and 0x80 there). `s` itself when it does not write them; nullptr when the copy
+// could not be made.
+ID3D11DepthStencilState* WriteFix(ID3D11DepthStencilState* s) {
+    auto it = g_write_fix.find(s);
+    if (it != g_write_fix.end()) return it->second;
+    D3D11_DEPTH_STENCIL_DESC d = {};
+    s->GetDesc(&d);
+    const auto writes = [](const D3D11_DEPTH_STENCILOP_DESC& f) {
+        return f.StencilFailOp != D3D11_STENCIL_OP_KEEP || f.StencilDepthFailOp != D3D11_STENCIL_OP_KEEP ||
+               f.StencilPassOp != D3D11_STENCIL_OP_KEEP;
+    };
+    ID3D11DepthStencilState* v = s;
+    if (d.StencilEnable && (d.StencilWriteMask & kBits) && (writes(d.FrontFace) || writes(d.BackFace))) {
+        d.StencilWriteMask = static_cast<UINT8>(d.StencilWriteMask & ~kBits);
+        if (FAILED(g_dev->CreateDepthStencilState(&d, &v))) v = nullptr;
+        ++g_write_states;
+    }
+    if (g_write_fix.size() >= kMaxVariants) {  // as the variants: start over
+        for (auto& e : g_write_fix) {
+            if (e.second && e.second != e.first) e.second->Release();
+            e.first->Release();
+        }
+        g_write_fix.clear();
+    }
+    s->AddRef();
+    g_write_fix[s] = v;
+    return v;
+}
+
+// The state to bind for the game's `s` out of the pass: over a G-buffer depth without writes into our bits (issue #7),
+// and (N58) a test that reads our bits leaves them out. Only a state whose copy could not be made goes to the
+// self-check (in the pass the variants already write our bits for every draw).
+ID3D11DepthStencilState* OutState(ID3D11DeviceContext* c, ID3D11DepthStencilState* s, UINT ref) {
+    if (!s) return s;  // the D3D11 default state: no stencil
+    if (g_draw_off || !MakeObjects(c)) {
+        if (g_ds_marked) CheckStencil(s, ref);
+        return s;
+    }
+    if (g_ds_marked) {
+        ID3D11DepthStencilState* w = WriteFix(s);
+        if (!w) {
+            CheckStencil(s, ref);
+            w = s;
+        } else if (w != s) {
+            ++g_write_fixed;
+        }
+        s = w;
+    }
+    if (!(ref & kBits))
+        if (ID3D11DepthStencilState* v = ReadFix(s)) s = v, ++g_read_fixed;
+    return s;
 }
 
 // A pass with 4+ targets and a depth buffer whose formats are not the G-buffer's goes to the self-check.
@@ -1511,7 +1568,7 @@ void EndPass(ID3D11DeviceContext* c) {
         }
     } __finally {
         if (saved_ok) RestoreState(c, &saved);
-        c->OMSetDepthStencilState(g_dss, g_ref);  // the game's own state again
+        c->OMSetDepthStencilState(OutState(c, g_dss, g_ref), g_ref);  // the game's own state again (issue #7: its copy)
         ReleasePass();
         g_busy = false;
     }
@@ -1760,7 +1817,14 @@ void OnSetRenderTargets(ID3D11DeviceContext* c, UINT n, ID3D11RenderTargetView* 
         }
         const bool was = g_ds_marked;
         g_ds_marked = marked;
-        if (marked && !was) CheckStencil(g_dss, g_ref);  // the state set earlier now writes into our depth buffer
+        // Out of a pass, the state set earlier is bound again for the new depth buffer (EndPass does it at a
+        // pass's end).
+        if (marked != was && !gbuffer && !g_pass.open) {
+            ID3D11DepthStencilState* const out = OutState(c, g_dss, g_ref);
+            g_busy = true;
+            c->OMSetDepthStencilState(out, g_ref);
+            g_busy = false;
+        }
     }
     if (g_pass.open) {
         if (gbuffer && rtvs[0] == g_pass.rt0 && rtvs[2] == g_pass.albedo && dsv == g_pass.dsv) return;  // same pass bound again
@@ -1796,17 +1860,18 @@ void FilterDepthStencilState(ID3D11DeviceContext* c, ID3D11DepthStencilState** s
     g_dss = *s;
     g_ref = *ref;
     if (!g_on) return;
-    if (g_ds_marked) CheckStencil(*s, *ref);
-    if (g_draw_off || !MakeObjects(c)) return;
     if (!g_pass.open) {
-        // N58: out of the pass (the forward draws among them) a test that reads our bits leaves them out.
-        if (*s && !(*ref & kBits))
-            if (ID3D11DepthStencilState* v = ReadFix(*s)) *s = v, ++g_read_fixed;
+        *s = OutState(c, *s, *ref);
         return;
     }
-    if (ID3D11DepthStencilState* v = Variant(*s)) {
+    // In the pass the variant writes our bits for every draw (0 for the game's own), so the game's writes into them
+    // never last: only a state without a variant goes to the self-check.
+    ID3D11DepthStencilState* const v = g_draw_off || !MakeObjects(c) ? nullptr : Variant(*s);
+    if (v) {
         *s = v;
         *ref &= ~UINT(kBits);
+    } else if (g_ds_marked) {
+        CheckStencil(*s, *ref);
     }
 }
 
@@ -3365,6 +3430,9 @@ std::string StatsLine() {
     line += b;
     snprintf(b, sizeof(b), " | stencil reads (N58): %lld game states read our bits, set without them %lld times",
              g_read_states, g_read_fixed);
+    line += b;
+    snprintf(b, sizeof(b), " | stencil writes (#7): %lld game states write our bits, set without them %lld times",
+             g_write_states, g_write_fixed);
     line += b;
     snprintf(b, sizeof(b), " | cab inside (N55): %d parts of %d seen, %lld draws looked at, main view looks %lld "
              "(placed %lld); not used (D14d), boxes on (to the front wheels' track)",
