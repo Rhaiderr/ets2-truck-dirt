@@ -237,7 +237,8 @@ std::wstring DirtDir() {
     if (GetEnvironmentVariableW(L"TRUCK_DIRT_TEST_DIR", test_dir, MAX_PATH)) return test_dir;
     std::wstring dir = DocumentsDir() + (g.ats ? L"\\American Truck Simulator" : L"\\Euro Truck Simulator 2") +
                        L"\\TruckDirt";
-    CreateDirectoryW(dir.c_str(), nullptr);
+    // Issue #1: the game's folder under Documents may not exist (a moved game home): create the whole path.
+    SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
     return dir;
 }
 
@@ -412,11 +413,11 @@ bool OpenTelemetryCsv() {
     return true;
 }
 
-bool OpenFiles() {
-    if (!OpenTelemetryCsv()) return false;
+// The CSV is opened only when [probe] csv asks for it (the menu switch opens it later).
+bool OpenFiles(bool csv) {
     g.configs = _wfopen((DirtDir() + L"\\configs.log").c_str(), L"ab");
-    g.csv_enabled = true;
-    return true;
+    g.csv_enabled = csv && OpenTelemetryCsv();
+    return g.configs && (!csv || g.csv_enabled);
 }
 
 std::string SubstanceName(scs_u32_t i) {
@@ -2106,13 +2107,11 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
 #endif
 
     if (telemetry) {
-        if (!OpenFiles()) {
-            Log(SCS_LOG_TYPE_error, "cannot open telemetry.csv in TruckDirt");
-            return SCS_RESULT_generic_error;
-        }
         // [probe] csv: the menu's "Telemetry report (CSV)" switch. Only the rows; telemetry itself (wash, position,
-        // configuration log) still follows [probe] telemetry.
-        if (GetPrivateProfileIntW(L"probe", L"csv", 0, ini.c_str()) != 1) g.csv_enabled = false;  // off unless asked: a development aid
+        // configuration log) still follows [probe] telemetry. Off unless asked: a development aid.
+        // Issue #1: a file that cannot be opened is no reason to refuse the plugin (it was SCS_RESULT_generic_error).
+        if (!OpenFiles(GetPrivateProfileIntW(L"probe", L"csv", 0, ini.c_str()) == 1))
+            Log(SCS_LOG_TYPE_warning, "cannot open configs.log / telemetry.csv in " + ToUtf8(DirtDir()) + ": going on without them");
         g.writer.Start();  // D11n
         ConfigLog("---- session start ----");
     }

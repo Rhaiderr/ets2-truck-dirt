@@ -58,7 +58,10 @@ cmake -DLANG_DIR="$root/lang" -DOUT="$root/$gen/lang_texts.inc" -P tools/embed_l
 winsdk=(-imsvc "$sdk/crt/include" -imsvc "$sdk/sdk/include/ucrt" -imsvc "$sdk/sdk/include/shared"
         -imsvc "$sdk/sdk/include/um" -imsvc "$sdk/sdk/include/winrt")
 libpaths=("/libpath:$sdk/crt/lib/x64" "/libpath:$sdk/sdk/lib/um/x64" "/libpath:$sdk/sdk/lib/ucrt/x64")
+# __FILE__ (asserts in ImGui) must not carry this Mac's folders into the DLL: paths are kept from the projects'
+# parent folder down (e.g. "Brake Fade/third_party/imgui/imgui.cpp").
 common=(--target=x86_64-pc-windows-msvc -fuse-ld=lld -msse4.1 /nologo /utf-8 /MT /O2 /W3
+        "/clang:-ffile-prefix-map=$(dirname "$root")/=" "/clang:-ffile-prefix-map=$HOME/="
         /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS "${winsdk[@]}")
 cxx=("${common[@]}" /std:c++17 /EHsc)
 

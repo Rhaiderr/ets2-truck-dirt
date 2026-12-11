@@ -34,7 +34,7 @@ if(DIRT_FULL_BUILD)
 
     # D7: the version (DIRT_VERSION in dirt_version.h, and out/version.txt for tools/release/make_release.sh),
     # from git at every build: the last tag v* on HEAD, else DIRT_VERSION_BASE plus the commit.
-    set(DIRT_VERSION_BASE "0.1.10")
+    set(DIRT_VERSION_BASE "0.1.11")
     set(DIRT_VERSION_DIR "${CMAKE_BINARY_DIR}/version")
     add_custom_target(dirt_version
         COMMAND "${CMAKE_COMMAND}" -DBASE=${DIRT_VERSION_BASE} "-DSRC=${CMAKE_SOURCE_DIR}"
