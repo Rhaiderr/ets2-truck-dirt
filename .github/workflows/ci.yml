@@ -1,0 +1,98 @@
+# Portable tests on Linux (gcc and clang), the MSVC build of the offline tools on Windows with the
+# dustpreview run (D3D11 WARP), and the MSVC build of the DLL against the SCS SDK 1.16 headers in
+# third_party/scs_sdk (MIT, sdk_license.txt), packaged as the players' zip (tools/release/make_release.sh).
+# 20/11: no artifacts but the test outputs of a failed run (the account's
+# artifact storage quota ran out; the PNGs and the zip were never used: the published zip is built outside CI).
+name: CI
+
+# Not on every push (29/10: each run took ~5 min the in-game test loop waited for): the local build with
+# tools/run_tests.sh (MSVC) and tools/probetest (the real GPU, which CI has not) are the gate before an install. CI
+# runs for a release tag, a pull request, or by hand (gh workflow run CI), as the clean-checkout and gcc/clang check.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compilers
+        run: g++ --version | head -n 1 && clang++ --version | head -n 1 && cmake --version | head -n 1
+      - name: Portable tests against testdata/baseline
+        run: tools/run_tests.sh g++ clang++
+      - name: Test outputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-test-output
+          path: build/tests-*/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure (MSVC)
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Portable tests against testdata/baseline (MSVC binaries)
+        shell: bash
+        run: tools/run_tests.sh --bin build/out
+      - name: Dust preview (WARP)
+        shell: bash
+        env:
+          DUSTPREVIEW_WARP: "1"
+        run: |
+          mkdir -p build/preview
+          build/out/dustpreview.exe build/preview
+          {
+            echo "### dustpreview ($(ls build/preview/*.png | wc -l) PNGs, WARP)"
+            ls build/preview | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Test outputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-test-output
+          path: build/tests-output/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  dll:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # with the tags: the version is the tag v* on HEAD when there is one (tools/release/version.cmake)
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build (DLL, probetest and the offline tools)
+        run: cmake --build build --config Release
+      - name: DLL built
+        shell: bash
+        run: ls -l build/out/ets2_truck_dirt.dll build/out/probetest.exe build/out/version.txt
+      - name: Release zip (D7)
+        shell: bash
+        run: |
+          tools/release/make_release.sh --no-premap --no-mod-hub-menu | tee build/release.txt
+          {
+            echo "### Release zip $(cat build/out/version.txt)"
+            echo '```'
+            cat build/release.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

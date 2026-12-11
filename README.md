@@ -1,6 +1,6 @@
 # ETS2 & ATS Truck Dirt
 
-**English** | [Português (Brasil)](README.pt-BR.md)
+**English** | [Português (Brasil)](README.pt-BR.md) | [Developers](README-dev.md)
 
 Take a dirt road and watch dust climb from the wheels to the cab. With **Truck Dirt**, your truck, trailer and cargo pick up dust, mud and road grime according to the road surface and weather. At the end of the trip, pull into a fuel station and wash the rig with **Ctrl+Shift+F9**.
 
@@ -155,5 +155,5 @@ I make free realism plugins for Euro Truck Simulator 2 and American Truck Simula
 
 ## Licenses and credits
 
-- This project: [MIT](LICENSE). The notices of the third-party parts built into the DLL are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+- This project: [GNU GPL v3.0 or later](LICENSE) (versions up to 0.1.10 were released under MIT). Source code, build steps and how to contribute: [README-dev.md](README-dev.md) and [CONTRIBUTING.md](CONTRIBUTING.md). The notices of the third-party parts built into the DLL are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
 - Euro Truck Simulator 2 and American Truck Simulator are trademarks of SCS Software. This project is not affiliated with SCS Software and does not distribute game files: the truck and trailer maps hold only numbers (counts and measures of the parts), made from the game's models.

@@ -1,6 +1,6 @@
 # ETS2 & ATS Truck Dirt
 
-[English](README.md) | **Português (Brasil)**
+[English](README.md) | [Desenvolvedores](README-dev.md) | **Português (Brasil)**
 
 Pegue uma estrada de terra e veja a poeira subir das rodas para a cabine. No **Truck Dirt**, caminhão, carreta e carga acumulam poeira, lama e sujeira de estrada conforme o piso e o clima. No fim da viagem, pare num posto e lave o conjunto com **Ctrl+Shift+F9**.
 
@@ -155,5 +155,5 @@ Faço plugins de realismo gratuitos para Euro Truck Simulator 2 e American Truck
 
 ## Licenças e créditos
 
-- Este projeto: [MIT](LICENSE). Os avisos das partes de terceiros embutidas na DLL estão em [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+- Este projeto: [GNU GPL v3.0 ou posterior](LICENSE) (as versões até a 0.1.10 saíram sob MIT). Código-fonte, compilação e como contribuir: [README-dev.md](README-dev.md) e [CONTRIBUTING.md](CONTRIBUTING.md). Os avisos das partes de terceiros embutidas na DLL estão em [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
 - Euro Truck Simulator 2 e American Truck Simulator são marcas da SCS Software. Este projeto não tem ligação com a SCS Software e não distribui arquivos do jogo: os mapas dos caminhões e carretas trazem só números (contagens e medidas das peças), gerados a partir dos modelos do jogo.
