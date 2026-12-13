@@ -287,7 +287,7 @@ int main(int argc, char** argv) {
     // N81: the Scania R's map (19/11): one part 70 times within 2 mm-1 cm of one place, each learnt from a frame a few
     // mm off. A map holding a part 10 times, 1 cm apart at most, and another part 10 cm away is read as two parts.
     {
-        std::string text = "truck dirt rig map 1\nkey jitter\n";
+        std::string text = "truck dirt rig map 2\nkey jitter\n";
         char line[512];
         for (int i = 0; i < 11; ++i) {
             const float x = i < 10 ? 0.001f * static_cast<float>(i) : 0.10f;  // 0-9 mm: one part; 10 cm: another
@@ -516,10 +516,10 @@ int main(int argc, char** argv) {
         }
     }
     // Another key's map, another format, a broken line: not read.
-    std::string text = std::string("truck dirt rig map 1\nkey test truck\n") +
+    std::string text = std::string("truck dirt rig map 2\nkey test truck\n") +
                        "12 0 1 0 1 0 0 0.1 0 1 0 0.2 0 0 1 0.3 1 0 0 0.1 0 1 0 0.2 0 0 1 0.3\n" + "12 0 1 0 1 0 0\n";
     const int good = rig::ImportMap(0, "test truck", text), other = rig::ImportMap(0, "another truck", text),
-              format = rig::ImportMap(0, "test truck", "truck dirt rig map 2\nkey test truck\n" + text.substr(36));
+              format = rig::ImportMap(0, "test truck", "truck dirt rig map 1\nkey test truck\n" + text.substr(36));
     printf("maps read: %d part(s) of 2 lines, another key %d, another format %d\n", good, other, format);
     if (good != 1 || other || format) {
         printf("FAIL: map reading\n");

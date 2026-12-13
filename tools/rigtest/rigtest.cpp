@@ -7,6 +7,9 @@
 //  - interior draws (stencil ref 2) are never claimed;
 //  - RIGTEST_STATIC=1: the units do not move, so only wheels may be learned
 //    (a stopped truck must not learn the grass around it);
+//  - RIGTEST_RIDE=1 (issue #4): the units move but the cameras ride with them (the interior camera and its
+//    mirrors: rig::SetBoxLearning(false)), so only wheels may be learned, as in RIGTEST_STATIC: grass drawn
+//    around the camera keeps its place in the truck there;
 //  - RIGTEST_HOLD=1: in the third frame the truck's rigid draws are left out
 //    (a mirror showing only a wheel's edge): the rest must still be claimed;
 //  - RIGTEST_SWAP=1: in the third frame the views of one viewport size trade
@@ -275,8 +278,9 @@ int main(int argc, char** argv) {
     const bool lodcab = getenv("RIGTEST_LODCAB") != nullptr;
     const bool churn = getenv("RIGTEST_CHURN") != nullptr;
     const bool grass_test = getenv("RIGTEST_GRASS") != nullptr;
+    const bool ride = getenv("RIGTEST_RIDE") != nullptr;
     const bool plain = !still && !hold && !swapping && turn_deg == 0.f && !cab_test && !resend && !reload && !search_test && !tip &&
-                       !age && !artic && !lod && !deflect && !lodcab && !churn && !grass_test;
+                       !age && !artic && !lod && !deflect && !lodcab && !churn && !grass_test && !ride;
     // RIGTEST_LOD: the first frame with the other meshes, the frame with the old ones again, the frames.
     constexpr int kLodFrom = 4, kLodBack = 6, kLodFrames = 9;
     constexpr float kGrassBeside = 0.08f, kGrassTurn = 30.f;  // the made-up grass next to a truck part
@@ -756,6 +760,7 @@ int main(int argc, char** argv) {
             }
             debug.clear();
             const auto t1 = std::chrono::steady_clock::now();
+            rig::SetBoxLearning(!ride);
             rig::EndFrame(search_test ? nullptr : &debug);
             const auto t2 = std::chrono::steady_clock::now();
             shared_most = (std::max)(shared_most, rig::SharedMembers());
@@ -1213,6 +1218,10 @@ int main(int argc, char** argv) {
         if (interior_draws) printf("  interior draws %d, claimed %d\n", interior_draws, interior_claims);
         if (interior_claims) {
             printf("  FAIL: interior draws claimed\n");
+            ++failures;
+        }
+        if (ride && rig::GetStats().promoted) {
+            printf("  FAIL: box parts learnt with the camera riding with the truck\n");
             ++failures;
         }
         failures += Summary(shared_most);

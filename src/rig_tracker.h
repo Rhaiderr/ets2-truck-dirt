@@ -143,6 +143,12 @@ int InsideParts();
 // D14c (render thread): each end-frame part's worst frame (us) since the last call: search, anchor, learn, index, age,
 // map, inside (the interior's look).
 void TakeWorst(double us[7]);
+// Issue #4 (render thread, before EndFrame): false = this frame's cameras ride with the truck (the interior camera and
+// its mirrors): a box draw that keeps its place in the truck there may only be keeping its place in front of the camera
+// (graphics mods' grass drawn around the camera: known 384 -> 3923, the grass flickering with the dust in the interior
+// camera only) [verified: hujec1234's gpu_probe.log, 0.1.11-beta.3]. No new box part is learnt then; wheels, known
+// parts and the map's still are.
+void SetBoxLearning(bool on);
 // Searches, predicts and learns from the frame's draws; debug gets a line per view.
 void EndFrame(std::string* debug = nullptr);
 

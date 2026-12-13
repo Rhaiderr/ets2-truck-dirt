@@ -3202,6 +3202,7 @@ void OnPresent(ID3D11DeviceContext* c, const GameState& game) {
     MeshPrintStep(c);  // P1
     TimerFrame(c);  // D13d
     g_busy = false;
+    rig::SetBoxLearning(g_frame_views < 2 && g_prev_views < 2);  // issue #4: not in the interior camera (N11)
     const long long t0 = Ticks();
     rig::EndFrame();
     const long long t1 = Ticks();

@@ -132,7 +132,7 @@ constexpr double kMapForget = 300000.0;  // m
 // within 0.17 m of it].
 constexpr float kDriverDown = 0.15f, kDriverBack = 0.2f, kDriverRadius = 0.6f;
 constexpr long long kMapEvery = 120;
-constexpr const char* kMapHeader = "truck dirt rig map 1";
+constexpr const char* kMapHeader = "truck dirt rig map 2";  // 2: maps that learnt in the interior camera dropped (#4)
 
 struct Mat {
     float r[3][3];
@@ -327,6 +327,7 @@ float g_wheel[kUnits][kMaxWheels][3];  // this frame: config position + deflecti
 // truck's frame (rest pose -> now) with its size (move 2 m from the pivot).
 bool g_in_has_cab = false, g_has_cab = false;
 bool g_in_has_driver = false, g_has_driver = false;  // D12c
+bool g_box_learn = true;  // issue #4: SetBoxLearning
 float g_in_driver[3] = {}, g_driver[3] = {};
 float g_in_pivot[3] = {}, g_in_cab_off[6] = {};
 Mat g_cab{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {0, 0, 0}};
@@ -1126,6 +1127,7 @@ int Learn(int u, int view, const std::vector<FrameDraw>& d, const Mat& f, const 
             ++n;
             continue;
         }
+        if (!g_box_learn) continue;  // issue #4: a camera riding with the truck
         auto& pend = g_pending[u][fd.key];
         pend.erase(std::remove_if(pend.begin(), pend.end(), [&](const Pending& p) { return now - p.last > kPendingGap; }),
                    pend.end());
@@ -1464,6 +1466,8 @@ void SetCabin(bool has, const float pivot[3]) {
     g_in_has_cab = has;
     for (int i = 0; i < 3; ++i) g_in_pivot[i] = has ? pivot[i] : 0.f;
 }
+
+void SetBoxLearning(bool on) { g_box_learn = on; }
 
 void SetDriver(bool has, const float eye[3]) {
     std::lock_guard<std::mutex> lock(g_in_mutex);

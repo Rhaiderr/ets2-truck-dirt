@@ -31,7 +31,8 @@ lod:RIGTEST_LOD=1
 defl:RIGTEST_DEFL=1
 lodcab:RIGTEST_LODCAB=1
 churn:RIGTEST_CHURN=1
-grass:RIGTEST_GRASS=1"
+grass:RIGTEST_GRASS=1
+ride:RIGTEST_RIDE=1"
 
 failures=0
 
