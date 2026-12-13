@@ -36,6 +36,7 @@ struct Config {
     int tint = 0;          // 0 = off, 1 = paint the player's rig red (V3 test), 2 = dust (D3) (see tint.h)
     int verbose = 0;       // 1 = the V2/V2c lines every second (rain, big draws) and the glass-drop constants
     int compat_enforce = 1;  // N11: 1 = a broken render assumption turns its part off, 0 = only logged (see compat.h)
+    int interior_camera = 1;  // issues #4, #7: 0 = no dust in the interior camera's frames ([dust] interior_camera)
     // P3: the release's pre-map tables, next to the DLL (plugins\ets2_truck_dirt_premap), this game's only ("ats_",
     // "ets2_"); TruckDirt\premap is read too (tables made on the player's PC).
     std::wstring premap_dir, premap_prefix;

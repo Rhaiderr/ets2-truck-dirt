@@ -444,6 +444,7 @@ std::atomic<bool> g_compat_pending{false};  // g_compat_lines not empty
 // The checker's decisions, taken at Present (so a pass never changes halfway): render thread.
 bool g_draw_off = false;      // nothing marked, the game's depth-stencil states left alone
 bool g_interior_off = false;  // nothing marked in the interior camera's frames
+bool g_interior_user_off = false;  // the same, asked for in the INI (issues #4, #7)
 // This frame (render thread): G-buffer views drawn, draws whose cb0 was read, not a matrix, stencil ref 2.
 int g_frame_views = 0, g_prev_views = 0;
 long long g_frame_draws = 0, g_frame_not_matrix = 0, g_frame_ref2 = 0;
@@ -1634,8 +1635,9 @@ bool ReadRows(const uint8_t* src, float* rows, size_t bytes) {
 
 }  // namespace
 
-void Configure(int mode, bool compat_enforce) {
+void Configure(int mode, bool compat_enforce, bool interior_camera) {
     g_mode = mode >= 1 && mode <= 4 ? mode : 0;
+    g_interior_user_off = !interior_camera;
     g_on = g_mode != 0;
     if (g_on) StartCompile();  // D11e: ready before the first G-buffer pass, mostly
     std::lock_guard<std::mutex> lock(g_compat_mutex);
@@ -3041,7 +3043,8 @@ bool BeforeDrawBody(ID3D11DeviceContext* c, UINT count, UINT start, INT base) {
         g_shifted.fetch_add(1, std::memory_order_relaxed);
     }
     // N11: turned off by the self-check: nothing marked (and nothing learned).
-    if (g_draw_off || (g_interior_off && (g_prev_views >= 2 || g_frame_views >= 2))) return g_verdict = -5, false;
+    if (g_draw_off || ((g_interior_off || g_interior_user_off) && (g_prev_views >= 2 || g_frame_views >= 2)))
+        return g_verdict = -5, false;
     if (want_proj && !shift) g_pass.has_proj = Projection(m, g_pass.proj);
     rig::DrawKey key;
     key.vb = g_vb0, key.ib = g_ib, key.start = start, key.base = base, key.count = count;
@@ -3112,7 +3115,7 @@ void CompatFrame(const GameState& game) {
     f.unit_present[0] = game.truck;
     f.unit_present[1] = game.trailer;
     // Nothing is classified while the drawing (or this camera's dust) is off: no warning for parts then.
-    const bool not_classified = g_draw_off || (g_interior_off && g_frame_views >= 2);
+    const bool not_classified = g_draw_off || ((g_interior_off || g_interior_user_off) && g_frame_views >= 2);
     for (int u = 0; u < rig::kUnits && u < compat::kUnits; ++u) f.unit_recognised[u] = not_classified || rs.members[u] > 0;
     f.views = g_frame_views;
     f.draws = g_frame_draws;

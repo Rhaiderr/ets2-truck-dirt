@@ -230,11 +230,26 @@ std::wstring DocumentsDir() {
     return out;
 }
 
+std::wstring PluginDir();
+
 // Each game keeps its own settings and logs, next to its own profiles.
 std::wstring DirtDir() {
     // tools/probetest runs the DLL outside the game and points it elsewhere.
     wchar_t test_dir[MAX_PATH] = {};
     if (GetEnvironmentVariableW(L"TRUCK_DIRT_TEST_DIR", test_dir, MAX_PATH)) return test_dir;
+    // Issue #10: [files] data_dir in the INI next to the DLL puts the plugin's files elsewhere (another drive).
+    static const std::wstring chosen = [] {
+        wchar_t raw[MAX_PATH] = {}, expanded[MAX_PATH] = {};
+        const std::wstring ini = PluginDir() + L"\\ets2_truck_dirt.ini";
+        GetPrivateProfileStringW(L"files", L"data_dir", L"", raw, MAX_PATH, ini.c_str());
+        if (!raw[0] || !ExpandEnvironmentStringsW(raw, expanded, MAX_PATH)) return std::wstring();
+        std::wstring d = expanded;
+        while (!d.empty() && (d.back() == L'\\' || d.back() == L'/' || d.back() == L' ')) d.pop_back();
+        if (!d.empty()) SHCreateDirectoryExW(nullptr, d.c_str(), nullptr);
+        const DWORD attr = d.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(d.c_str());
+        return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY) ? d : std::wstring();
+    }();
+    if (!chosen.empty()) return chosen;
     std::wstring dir = DocumentsDir() + (g.ats ? L"\\American Truck Simulator" : L"\\Euro Truck Simulator 2") +
                        L"\\TruckDirt";
     // Issue #1: the game's folder under Documents may not exist (a moved game home): create the whole path.
@@ -1995,6 +2010,7 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
     gc.tint = static_cast<int>(GetPrivateProfileIntW(L"probe", L"tint", 2, ini.c_str()));
     gc.verbose = static_cast<int>(GetPrivateProfileIntW(L"probe", L"verbose", 0, ini.c_str()));
     gc.compat_enforce = GetPrivateProfileIntW(L"compat", L"enforce", 1, ini.c_str()) == 0 ? 0 : 1;
+    gc.interior_camera = GetPrivateProfileIntW(L"dust", L"interior_camera", 1, ini.c_str()) == 0 ? 0 : 1;
     if (!PluginDir().empty()) gc.premap_dir = PluginDir() + L"\\ets2_truck_dirt_premap";  // P3
     gc.premap_prefix = g.ats ? L"ats_" : L"ets2_";
     wchar_t num[32] = {};
@@ -2111,7 +2127,7 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
         // configuration log) still follows [probe] telemetry. Off unless asked: a development aid.
         // Issue #1: a file that cannot be opened is no reason to refuse the plugin (it was SCS_RESULT_generic_error).
         if (!OpenFiles(GetPrivateProfileIntW(L"probe", L"csv", 0, ini.c_str()) == 1))
-            Log(SCS_LOG_TYPE_warning, "cannot open configs.log / telemetry.csv in " + ToUtf8(DirtDir()) + ": going on without them");
+            Log(SCS_LOG_TYPE_warning, "cannot open configs.log / telemetry.csv in the TruckDirt folder: going on without them");
         g.writer.Start();  // D11n
         ConfigLog("---- session start ----");
     }
@@ -2222,7 +2238,8 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
     WideCharToMultiByte(CP_UTF8, 0, ini.c_str(), -1, ini_utf8, sizeof(ini_utf8), nullptr, nullptr);
     Log(SCS_LOG_TYPE_message, std::string("settings: ") + ini_utf8 + " (telemetry " + (telemetry ? "on" : "off") +
                                   ", gpu " + (g.gpu_started ? "on" : "off") + ", draw " + (!g.gpu_started || !gc.tint ? "off" : gc.tint == 1 ? "red" : gc.tint == 3 ? "position test" : gc.tint == 4 ? "diagnosis" : "dust") +
-                                  ", compat " + (gc.compat_enforce ? "enforce" : "log only") + ")");
+                                  ", compat " + (gc.compat_enforce ? "enforce" : "log only") +
+                                  (gc.interior_camera ? "" : ", no dust in the interior camera") + ")");
     return SCS_RESULT_ok;
 }
 

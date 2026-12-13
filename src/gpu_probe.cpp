@@ -2343,7 +2343,7 @@ void Start(const std::wstring& dir, const Config& c) {
     if (g_thread.joinable()) return;
     g_cfg = c;
     g_dir = dir;
-    tint::Configure(c.tint, c.compat_enforce != 0);
+    tint::Configure(c.tint, c.compat_enforce != 0, c.interior_camera != 0);
     g_cfg.census_s = (std::max)(10, g_cfg.census_s);
     g_cfg.sample_ms = (std::max)(100, g_cfg.sample_ms);
     if (g_by_checksum.empty()) {

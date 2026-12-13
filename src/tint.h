@@ -48,7 +48,8 @@ namespace tint {
 // 0 = off, 1 = red (V3 test), 2 = dust (D3), 3 = position test (the albedo of
 // the player's pixels = their position in the unit, in metres: tools/probetest).
 // compat_enforce = false: the self-check only logs ([compat] enforce = 0).
-void Configure(int mode, bool compat_enforce = true);
+// interior_camera = false: nothing marked in the interior camera's frames ([dust] interior_camera = 0).
+void Configure(int mode, bool compat_enforce = true, bool interior_camera = true);
 bool On();
 // Any thread: the dust level (0..1) of unit 0 (truck) or 1 (trailer).
 void SetDust(int unit, float level);
