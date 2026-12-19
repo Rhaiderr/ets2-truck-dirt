@@ -448,6 +448,9 @@ bool g_interior_user_off = false;  // the same, asked for in the INI (issues #4,
 // This frame (render thread): G-buffer views drawn, draws whose cb0 was read, not a matrix, stencil ref 2.
 int g_frame_views = 0, g_prev_views = 0;
 long long g_frame_draws = 0, g_frame_not_matrix = 0, g_frame_ref2 = 0;
+// The interior camera's ref 2 draws in the camera's own view (1200 px wide or more, N55), this frame and the last.
+// The mirrors draw the cab's shell with ref 2 in the outside cameras too, so only these say the camera is inside.
+long long g_frame_ref2_main = 0, g_prev_ref2_main = 0;
 // Game depth-stencil states checked once (referenced, so the address is not reused while kept).
 struct CheckedState {
     compat::StencilWrites writes;
@@ -3000,8 +3003,14 @@ bool BeforeDrawBody(ID3D11DeviceContext* c, UINT count, UINT start, INT base) {
         }
     }
     // Stencil ref 2: the cabin in the interior camera (the world is 1) [verified: V3a captures].
-    const bool interior = (g_ref & 0x0f) == 2;
+    bool interior = (g_ref & 0x0f) == 2;
     if (interior) ++g_frame_ref2;
+    // ETS2 1.62.4: the outside cameras' main view draws the player's truck with ref 2 too. While the truck is
+    // tracked there on its own draws (never in the interior camera, D14c), those draws are its body.
+    if (interior && g_pass.view >= 0 && g_pass.vp.Width >= 1200.f) {
+        if (rig::TruckSeenIn(g_pass.view)) interior = false;
+        else ++g_frame_ref2_main;
+    }
     if (g_pass.view < 0 || !g_cb0) return g_verdict = -2, false;
     g_gbuffer_draws.fetch_add(1, std::memory_order_relaxed);
     const uint8_t* ptr = nullptr;
@@ -3202,7 +3211,9 @@ void OnPresent(ID3D11DeviceContext* c, const GameState& game) {
     MeshPrintStep(c);  // P1
     TimerFrame(c);  // D13d
     g_busy = false;
-    rig::SetBoxLearning(g_frame_views < 2 && g_prev_views < 2);  // issue #4: not in the interior camera (N11)
+    // issue #4: no box learning in the interior camera (N11). Not by the view count: the outside cameras draw the
+    // mirrors too (2+ views), which kept box learning off there for good.
+    rig::SetBoxLearning(g_frame_ref2_main == 0 && g_prev_ref2_main == 0);
     const long long t0 = Ticks();
     rig::EndFrame();
     const long long t1 = Ticks();
@@ -3214,6 +3225,8 @@ void OnPresent(ID3D11DeviceContext* c, const GameState& game) {
     ++g_cost_frames;
     g_prev_views = g_frame_views;
     g_frame_views = 0;
+    g_prev_ref2_main = g_frame_ref2_main;
+    g_frame_ref2_main = 0;
     g_frame_draws = g_frame_not_matrix = g_frame_ref2 = 0;
     rig::BeginFrame();
     for (int i = 0; i < g_runs_n; ++i) g_runs[i].runs = 0;
