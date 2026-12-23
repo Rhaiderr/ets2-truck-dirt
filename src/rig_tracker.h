@@ -158,6 +158,9 @@ void EndFrame(std::string* debug = nullptr);
 // cab = true: the frame of the truck's cab (the chassis frame moved by the cab
 // offset), for the pixels of cab draws.
 bool GetFrame(int view, int unit, float m[12], bool cab = false);
+// The truck was tracked in the view last frame on its own draws (not predicted from the trailer, not held). The
+// interior camera's main view never tracks it (D14c), so in the main view this means an outside camera.
+bool TruckSeenIn(int view);
 // D13d: the unit's box in its own frame (where its parts' origins are, from its wheels and hook), false when the
 // unit has no config.
 bool GetBox(int unit, float lo[3], float hi[3]);

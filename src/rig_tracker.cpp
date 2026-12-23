@@ -226,6 +226,16 @@ uint64_t KeyHash(const DrawKey& k) {
     return h;
 }
 
+// N83: the game can put the same model range in a new D3D buffer every frame, so a box draw's key changes and its
+// pending sightings never added up. Pending candidates are grouped by the range's index count only (the place is
+// matched within kSamePose in the list); members keep the draw key.
+uint64_t PendingKey(uint32_t count) {
+    uint64_t h = 1469598103934665603ull;
+    h ^= count;
+    h *= 1099511628211ull;
+    return h ? h : 1;
+}
+
 struct Member {
     Mat local;   // pose in the unit's frame when it was learned
     bool rigid;  // same rotation as the unit: can re-anchor the frame
@@ -251,6 +261,7 @@ bool IsChassis(const Member& m) { return m.cab <= -kCabSure; }
 
 struct Track {
     bool prev = false, cur = false;
+    bool own = false;  // tracked last frame on its own draws (found or anchored: not predicted, not held)
     Mat f_prev{}, f_cur{};
     Mat f_pred{};  // the previous pose moved on by the last frame-to-frame motion (camera turning)
     int miss = 0;
@@ -1118,7 +1129,7 @@ int Learn(int u, int view, const std::vector<FrameDraw>& d, const Mat& f, const 
                 if (rv.r[i].member) DropMember(nb.o[i], fd.key, rv.r[i].member);
             stale_copies(mb.local, mb.count);
             AddMember(u, g_members[u][fd.key], mb);
-            auto pit = g_pending[u].find(fd.key);
+            auto pit = g_pending[u].find(PendingKey(fd.count));
             if (pit != g_pending[u].end())
                 pit->second.erase(std::remove_if(pit->second.begin(), pit->second.end(),
                                                  [&](const Pending& pd) { return Dist(pd.local.t, mb.local.t) < kSamePose; }),
@@ -1128,7 +1139,7 @@ int Learn(int u, int view, const std::vector<FrameDraw>& d, const Mat& f, const 
             continue;
         }
         if (!g_box_learn) continue;  // issue #4: a camera riding with the truck
-        auto& pend = g_pending[u][fd.key];
+        auto& pend = g_pending[u][PendingKey(fd.count)];
         pend.erase(std::remove_if(pend.begin(), pend.end(), [&](const Pending& p) { return now - p.last > kPendingGap; }),
                    pend.end());
         bool seen = false, promoted = false;
@@ -1200,7 +1211,7 @@ int Learn(int u, int view, const std::vector<FrameDraw>& d, const Mat& f, const 
         for (int i = 0; i < 2; ++i)
             if (rv.r[i].member) DropMember(nb.o[i], fd.key, rv.r[i].member);
         AddMember(u, g_members[u][fd.key], mb);
-        auto& pend = g_pending[u][fd.key];
+        auto& pend = g_pending[u][PendingKey(mb.count)];
         pend.erase(std::remove_if(pend.begin(), pend.end(),
                                   [&](const Pending& p) { return Dist(p.local.t, mb.local.t) < kSamePose; }),
                    pend.end());
@@ -1893,10 +1904,12 @@ void EndFrame(std::string* debug) {
                 tr.prev = true;
                 tr.f_prev = f[u];
                 if (!predicted[u] && !held[u]) g_tracked_once[vi][u] = true;  // D13
+                tr.own = !predicted[u] && !held[u];
                 ++tracked[u];
                 members[u] += n;
             } else {
                 tr.prev = false;
+                tr.own = false;
             }
             if (have[u]) {
                 tr.fails = tr.wait = 0;
@@ -1957,6 +1970,11 @@ void EndFrame(std::string* debug) {
         for (const auto& kv : g_pending[u]) pending += static_cast<int>(kv.second.size());
         g_stats.pending[u] = pending;
     }
+}
+
+bool TruckSeenIn(int view) {
+    if (view < 0 || view >= kMaxViews || !g_cfg[0].wheels) return false;
+    return g_views[view].unit[0].own;
 }
 
 bool GetFrame(int view, int unit, float m[12], bool cab) {
